@@ -102,16 +102,16 @@ void SimRepository::begin(unsigned long baud_rate) {
 	serial_.begin(baud_rate);
 }
 
-void SimRepository::call(const char* number) {
+bool SimRepository::call(const char* number) {
 	if (is_call_disabled_) {
-		return;
+		return false;
 	}
 	clear_receive_buffer();
 	serial_.print(ATD_COMMAND);
 	serial_.print(number);
 	serial_.write((uint8_t)';');
 	serial_.write((uint8_t)'\r');
-	wait_for_pattern(LITERAL_OK, 2000UL);
+	return wait_for_pattern(LITERAL_OK, 2000UL);
 }
 
 void SimRepository::hangUp() {

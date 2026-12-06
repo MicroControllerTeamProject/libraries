@@ -17,7 +17,7 @@ public:
 #if _ON_MOCKING_TESTS
     virtual ~SimRepository() = default;
     virtual void begin(unsigned long baud_rate);
-    virtual void call(const char* number);
+    virtual bool call(const char* number);
     virtual void hangUp();
     virtual bool isCallActive();
     virtual void enableIncomingCall(uint8_t number_of_rings);
@@ -48,7 +48,7 @@ public:
 #else
     ~SimRepository() = default;
     void begin(unsigned long baud_rate);
-    void call(const char* number);
+    bool call(const char* number);
     void hangUp();
     bool isCallActive();
     void enableIncomingCall(uint8_t number_of_rings);
