@@ -52,6 +52,8 @@ namespace {
 	constexpr uint8_t sim_sms_message_buffer_size = 12;
 	constexpr unsigned long sim_read_sms_timeout_ms = 900UL;
 
+	constexpr int8_t sim_invalid_call_status = -1;
+
 	inline void send_at_cmd(ISerial& serial, const char* cmd) {
 		serial.print(cmd);
 		serial.write((uint8_t)'\r');
@@ -111,7 +113,7 @@ bool SimRepository::call(const char* number) {
 	serial_.print(number);
 	serial_.write((uint8_t)';');
 	serial_.write((uint8_t)'\r');
-	return wait_for_pattern(LITERAL_OK, 2000UL);
+	return wait_for_pattern(LITERAL_OK, 20000UL);
 }
 
 void SimRepository::hangUp() {
@@ -148,6 +150,98 @@ bool SimRepository::isCallActive() {
 		}
 	}
 	return false;
+}
+
+int8_t SimRepository::getCallStatus() {
+	enum class ResponseLine : uint8_t { start, ignore, extended, call, ok, error, modem_error };
+
+	clear_receive_buffer();
+	send_at_cmd(serial_, AT_LIST_CURRENT_CALLS);
+
+	ResponseLine line = ResponseLine::start;
+	const char* remaining_prefix = "";
+	uint8_t remaining_commas = 0U;
+	int8_t candidate = sim_invalid_call_status;
+	int8_t status = sim_invalid_call_status;
+	const unsigned long start = millis();
+	while (static_cast<unsigned long>(millis() - start) < 2000UL) {
+		const int character = serial_.read();
+		if (character < 0) {
+			continue;
+		}
+		if (character == '\n') {
+			if (*remaining_prefix == '\0') {
+				if (line == ResponseLine::ok) {
+					return status;
+				}
+				if (line == ResponseLine::error || line == ResponseLine::modem_error) {
+					return sim_invalid_call_status;
+				}
+			}
+			line = ResponseLine::start;
+			continue;
+		}
+
+		if (line == ResponseLine::start) {
+			switch (character) {
+				case '+': line = ResponseLine::extended; remaining_prefix = "C"; break;
+				case 'O': line = ResponseLine::ok; remaining_prefix = "K"; break;
+				case 'E': line = ResponseLine::error; remaining_prefix = "RROR"; break;
+				default: line = ResponseLine::ignore; break;
+			}
+			continue;
+		}
+		if (line == ResponseLine::ignore) {
+			continue;
+		}
+		if (*remaining_prefix != '\0') {
+			if (character == *remaining_prefix) {
+				++remaining_prefix;
+			}
+			else {
+				line = ResponseLine::ignore;
+			}
+			continue;
+		}
+
+		if (line == ResponseLine::extended) {
+			if (character == 'L' && status == sim_invalid_call_status) {
+				line = ResponseLine::call;
+				remaining_prefix = "CC:";
+				remaining_commas = 2U;
+				candidate = sim_invalid_call_status;
+			}
+			else if (character == 'M') {
+				line = ResponseLine::modem_error;
+				remaining_prefix = "E ERROR:";
+			}
+			else {
+				line = ResponseLine::ignore;
+			}
+		}
+		else if (line == ResponseLine::call) {
+			// Skip id and direction to reach the numeric status field.
+			if (remaining_commas > 0U) {
+				if (character == ',') {
+					--remaining_commas;
+				}
+			}
+			else if (candidate == sim_invalid_call_status && character >= '0' && character <= '6') {
+				candidate = static_cast<int8_t>(character - '0');
+			}
+			else if (candidate != sim_invalid_call_status && character == ',') {
+				status = candidate;
+				line = ResponseLine::ignore;
+			}
+			else if (character != ' ' && character != '\t') {
+				line = ResponseLine::ignore;
+			}
+		}
+		else if (line != ResponseLine::modem_error && character != '\r') {
+			line = ResponseLine::ignore;
+		}
+	}
+	return sim_invalid_call_status;
 }
 
 void SimRepository::enableIncomingCall(uint8_t number_of_rings) {

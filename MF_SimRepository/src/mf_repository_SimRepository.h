@@ -20,6 +20,7 @@ public:
     virtual bool call(const char* number);
     virtual void hangUp();
     virtual bool isCallActive();
+    virtual int8_t getCallStatus();
     virtual void enableIncomingCall(uint8_t number_of_rings);
     virtual void disableIncomingCall();
     virtual void setSmsTextMode();
@@ -51,6 +52,7 @@ public:
     bool call(const char* number);
     void hangUp();
     bool isCallActive();
+    int8_t getCallStatus();
     void enableIncomingCall(uint8_t number_of_rings);
     void disableIncomingCall();
     void setSmsTextMode();
